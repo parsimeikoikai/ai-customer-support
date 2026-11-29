@@ -103,11 +103,34 @@ def get_section(section: str) -> list[dict]:
 
 
 def list_events(limit: int = 100) -> list[dict]:
+    """Events with the sender and subject of their email, when it was stored."""
     with connect() as conn:
-        return conn.execute("select * from events order by id desc limit %s", (limit,)).fetchall()
+        return conn.execute(
+            """
+            select e.*, m.from_address, t.subject, t.id as ticket_id
+            from events e
+            left join messages m on m.gmail_message_id = e.gmail_message_id
+            left join tickets t on t.id = m.ticket_id
+            order by e.id desc limit %s
+            """,
+            (limit,),
+        ).fetchall()
 
 
-def list_tickets(limit: int = 100) -> list[dict]:
+def get_stats() -> dict:
+    with connect() as conn:
+        return conn.execute(
+            """
+            select
+              (select count(*) from tickets where status = 'open') as open,
+              (select count(*) from tickets where status = 'escalated') as escalated,
+              (select count(*) from tickets where status = 'answered') as answered,
+              (select count(*) from events where status = 'failed') as failed
+            """
+        ).fetchone()
+
+
+def list_tickets(limit: int = 500) -> list[dict]:
     with connect() as conn:
         return conn.execute(
             "select * from tickets order by updated_at desc limit %s", (limit,)

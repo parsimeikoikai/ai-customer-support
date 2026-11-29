@@ -26,7 +26,15 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw new Error("Wrong username or password");
   }
   if (!response.ok) {
-    throw new Error(await response.text());
+    // FastAPI sends {"detail": "..."}; show that instead of raw JSON.
+    const text = await response.text();
+    let message = text || response.statusText;
+    try {
+      message = JSON.parse(text).detail ?? message;
+    } catch {
+      // Not JSON, keep the text.
+    }
+    throw new Error(message);
   }
   return response.json() as Promise<T>;
 }

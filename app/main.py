@@ -4,6 +4,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, FastAPI, HTTPException
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
+from google.auth.exceptions import RefreshError
 from pydantic import BaseModel
 
 from app import db
@@ -43,6 +44,11 @@ def events() -> list[dict]:
     return db.list_events()
 
 
+@api.get("/stats")
+def stats() -> dict:
+    return db.get_stats()
+
+
 @api.get("/tickets")
 def tickets() -> list[dict]:
     return db.list_tickets()
@@ -68,7 +74,17 @@ def update_entry(entry_id: int, update: EntryUpdate) -> dict:
 
 @api.post("/poll")
 def poll() -> dict:
-    return {"messages": poll_once()}
+    try:
+        return {"messages": poll_once()}
+    except RefreshError:
+        raise HTTPException(
+            status_code=502,
+            detail="The Gmail login has expired. Run scripts/get_refresh_token.py, "
+            "update GOOGLE_REFRESH_TOKEN in .env, and restart.",
+        )
+    except Exception as error:
+        # Show the reason in the dashboard instead of a bare 500.
+        raise HTTPException(status_code=502, detail=f"Could not check the inbox: {error}")
 
 
 @app.get("/health")
